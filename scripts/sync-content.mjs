@@ -7,6 +7,9 @@ import matter from "gray-matter";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const contentRoot = join(root, "content");
 const attachmentsRoot = join(contentRoot, "attachments");
+// Local preview only: `npm run dev:drafts` also loads drafts/ (same layout as content/).
+const draftsRoot = join(root, "drafts");
+const includeDrafts = process.env.INCLUDE_DRAFTS === "1";
 const publicRoot = join(root, "public");
 const publicAttachmentsRoot = join(publicRoot, "media", "attachments");
 const databasePath = join(root, "data", "blog.db");
@@ -90,12 +93,16 @@ function parseProjectLinks(data, filePath, sample) {
 }
 
 function readPosts() {
-  const files = [
-    ...listMarkdownFiles(join(contentRoot, "projects")),
-    ...listMarkdownFiles(join(contentRoot, "tech")),
-  ];
-  const posts = files.map((filePath) => {
-    const pathParts = relative(contentRoot, filePath).split(sep);
+  const sourceRoots = includeDrafts ? [contentRoot, draftsRoot] : [contentRoot];
+  const files = sourceRoots.flatMap((sourceRoot) =>
+    [
+      ...listMarkdownFiles(join(sourceRoot, "projects")),
+      ...listMarkdownFiles(join(sourceRoot, "tech")),
+    ].map((filePath) => ({ filePath, sourceRoot })),
+  );
+  if (includeDrafts) console.log(`Including drafts from ${relative(root, draftsRoot)}/ (preview only)`);
+  const posts = files.map(({ filePath, sourceRoot }) => {
+    const pathParts = relative(sourceRoot, filePath).split(sep);
     const topLevel = pathParts[0];
     const kind = topLevel === "projects" ? "project" : topLevel === "tech" ? "tech" : null;
     if (!kind) fail(filePath, "content must live under content/projects or content/tech");
@@ -117,7 +124,7 @@ function readPosts() {
     const sample = parsed.data.sample === true;
     return {
       filePath,
-      vaultPath: relative(contentRoot, filePath).replace(/\.mdx?$/, "").split(sep).join("/"),
+      vaultPath: relative(sourceRoot, filePath).replace(/\.mdx?$/, "").split(sep).join("/"),
       kind,
       slug,
       category,

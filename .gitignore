@@ -52,3 +52,7 @@ next-env.d.ts
 # Obsidian local configuration (only shared vault settings are tracked)
 /content/.obsidian/*
 !/content/.obsidian/app.json
+
+# Drafts stay local; approved drafts are published via drafts/_ready (see CLAUDE.md)
+/drafts/
+/logs/

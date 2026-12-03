@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "npm run content:sync && next dev",
+    "dev:drafts": "INCLUDE_DRAFTS=1 npm run content:sync && next dev",
     "build": "npm run content:sync && next build --webpack && node -e \"require('fs').writeFileSync('out/.nojekyll','')\"",
     "content:sync": "node scripts/sync-content.mjs",
     "content:check": "node scripts/sync-content.mjs",

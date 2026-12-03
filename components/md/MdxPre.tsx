@@ -1,4 +1,5 @@
 import { isValidElement, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { CopyButton } from "./CopyButton";
 import { MermaidDiagram } from "./MermaidDiagram";
 
 type PrettyCodePreProps = ComponentPropsWithoutRef<"pre"> & {
@@ -25,5 +26,10 @@ export function MdxPre({ children, ...props }: PrettyCodePreProps) {
     return <MermaidDiagram chart={codeBlockText(children).trim()} />;
   }
 
-  return <pre {...props}>{children}</pre>;
+  return (
+    <div className="code-block">
+      <CopyButton text={codeBlockText(children).replace(/\n$/, "")} />
+      <pre {...props}>{children}</pre>
+    </div>
+  );
 }
