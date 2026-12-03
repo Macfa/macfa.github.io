@@ -12,3 +12,9 @@
   launchd 감시(`scripts/install-publish-watcher.sh`)가
   `scripts/publish-ready.mjs`를 실행해 `content/`로 옮기고 검증 → 해당 파일만 commit → `main`에 push 한다.
   - 실패한 초안은 `drafts/_failed/`에 `.log`와 함께 남는다. 기록은 `logs/publish.log`.
+- 보안 검사 (`scripts/security-scan.mjs`)
+  - 게시 전: 글 전체를 검사한다. secret(API 키·토큰·개인키·비밀번호·URL 계정 정보)은 무조건 차단.
+    privacy(사설 IP·이메일·전화번호·로컬 사용자 경로)는 의도된 경우 frontmatter `security_ok: [규칙id]`로 허용한다.
+    (`security_ok`는 게시할 때 지워진다)
+  - push 전: `.githooks/pre-push`가 push되는 변경에서 secret을 검사한다. 새로 clone하면 `git config core.hooksPath .githooks` 필요.
+  - 초안을 쓸 때부터 실제 IP·계정·개인 경로는 예시값으로 바꿔 적는다.

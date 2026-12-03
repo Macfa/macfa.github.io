@@ -4,7 +4,8 @@
 //   publish_to: tech/<category>   -> content/tech/<category>/<slug>.md
 //   publish_to: projects          -> content/projects/<slug>.md
 //
-// Steps: move into content/ (publish_to is stripped) -> validate with sync-content
+// Steps: security scan (scripts/security-scan.mjs) -> move into content/
+// (publish_to and security_ok are stripped) -> validate with sync-content
 // -> commit only those files -> push. A draft that fails validation is moved to
 // drafts/_failed/ with a .log next to it, and content/ is restored.
 //
@@ -17,6 +18,7 @@ import {
 import { basename, dirname, extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import matter from "gray-matter";
+import { RULES, formatFindings, scanText } from "./security-scan.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const readyDir = join(root, "drafts", "_ready");
@@ -65,8 +67,22 @@ function resolveTarget(filePath) {
     throw new Error("frontmatter title is required");
   }
 
-  // Remove only the publish_to line so the rest of the frontmatter stays as written.
-  const published = source.replace(/^(---\r?\n[\s\S]*?)^publish_to:.*\r?\n/m, "$1");
+  // Remove only the publish-control keys so the rest of the frontmatter stays as written.
+  const published = source
+    .replace(/^(---\r?\n[\s\S]*?)^publish_to:.*\r?\n/m, "$1")
+    .replace(/^(---\r?\n[\s\S]*?)^security_ok:.*\r?\n(?:[ \t]+-.*\r?\n)*/m, "$1");
+
+  // Rule ids the author accepted for this post, e.g. `security_ok: [private-ip]`.
+  const acknowledged = [parsed.data.security_ok ?? []].flat().map(String)
+    .filter((id) => RULES.some((rule) => rule.id === id && rule.level === "privacy"));
+  const findings = scanText(published, { acknowledged });
+  if (findings.length) {
+    throw new Error(
+      `보안 검사 실패 (${findings.length}건). 내용을 고치거나, privacy 항목이 의도된 것이면 ` +
+      `frontmatter에 security_ok: [규칙id] 를 넣는다. secret 항목은 예외 불가.\n` +
+      formatFindings(findings, basename(filePath)),
+    );
+  }
   const target = join(root, "content", ...publishTo.split("/"), `${slug}${extname(filePath)}`);
   return { title: parsed.data.title.trim(), published, target };
 }
