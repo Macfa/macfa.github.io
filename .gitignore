@@ -53,6 +53,6 @@ next-env.d.ts
 /content/.obsidian/*
 !/content/.obsidian/app.json
 
-# Drafts stay local; approved drafts are published via drafts/_ready (see CLAUDE.md)
+# Old drafts stay local (posts are now written in content/; see CLAUDE.md)
 /drafts/
 /logs/

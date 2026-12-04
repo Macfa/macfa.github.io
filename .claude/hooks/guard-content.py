@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
 """PreToolUse guard for the blog.
 
-  - drafts/                        : new posts. Moving one into drafts/_ready publishes it
-                                     (launchd watcher -> content/).
-  - content/tech, content/projects : published posts. Editing an existing post in place is
-                                     allowed: the uncommitted change is the draft. Creating,
-                                     moving or deleting posts there is denied.
-                                     Committing a change there happens only through
-                                     scripts/publish-edit.mjs (when the author asks), so git
-                                     commands that would stage, commit or throw away those
-                                     changes are denied.
-  - drafts/_ready                  : writing new files there directly is denied.
+All posts live in content/tech and content/projects. A new or changed file that is
+not committed yet is the draft; scripts/publish.mjs commits and pushes it when the
+author asks (the .githooks/pre-commit security scan runs on that commit).
+  - Writing or editing a post file there is allowed.
+  - Moving or deleting posts there is denied.
+  - git commands that would stage, commit or throw away uncommitted post changes are
+    denied, so drafts are never published or lost by accident.
 """
 import json
 import os
@@ -22,16 +19,15 @@ BLOG = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", ".."))
 PROTECTED = [
     os.path.join(BLOG, "content", "tech"),
     os.path.join(BLOG, "content", "projects"),
-    os.path.join(BLOG, "drafts", "_ready"),
 ]
-RAW_MARKERS = re.compile(r"(content/(tech|projects)|drafts/_ready)(/|\b|$)")
+RAW_MARKERS = re.compile(r"content/(tech|projects)(/|\b|$)")
 
 REASON = (
-    "블로그 규칙: 새 글은 macfa-blog/drafts/ 에 쓰고, 게시 요청 시 drafts/_ready/ 로 mv 한다. "
-    "게시된 글은 content/ 의 기존 파일을 Edit로 바로 고치고(새로 만들기·이동·삭제 금지), "
-    "게시 요청 시 `node scripts/publish-edit.mjs <content 경로>` 로만 커밋·push 한다. "
-    "content/ 변경을 git add/commit/restore/checkout/stash 하거나 git add -A, commit -a 처럼 "
-    "한꺼번에 올리는 명령은 금지 — 파일을 지정해서 커밋한다."
+    "블로그 규칙: 글(새 글·수정)은 macfa-blog/content/tech/<카테고리>/ 또는 content/projects/ 에서 "
+    "Write/Edit로 바로 작성한다. 커밋 전 상태가 초안이다. 게시는 작성자가 요청할 때만 "
+    "`node scripts/publish.mjs <content 경로>` 로 한다. content/ 글의 이동·삭제, "
+    "content/ 변경을 git add/commit/restore/checkout/stash 하는 것, git add -A·commit -a 같은 "
+    "일괄 명령은 금지 — 코드 커밋은 파일을 지정해서 한다."
 )
 
 CONTENT_POSTS = [
@@ -40,12 +36,13 @@ CONTENT_POSTS = [
 ]
 
 
-def is_existing_post(path, cwd):
-    """An existing published post: editable in place."""
+def is_post_file(path, cwd):
+    """A post file (new or existing) under content/tech or content/projects: writable."""
     if not path:
         return False
     full = os.path.realpath(os.path.join(cwd, os.path.expanduser(path)))
-    return os.path.isfile(full) and any(full.startswith(p + os.sep) for p in CONTENT_POSTS)
+    return full.endswith((".md", ".mdx")) and not os.path.isdir(full) \
+        and any(full.startswith(p + os.sep) for p in CONTENT_POSTS)
 
 
 CONTENT_MARK = re.compile(r"(^|/)content(/|$)|^\.$|^:/")
@@ -56,6 +53,19 @@ def git_risks_content(args):
     if not args:
         return False
     sub, rest = args[0], args[1:]
+    # Drop option values that are not paths (commit messages, message files).
+    cleaned, skip = [], False
+    for a in rest:
+        if skip:
+            skip = False
+            continue
+        if a in ("-m", "--message", "-F", "--file", "-C", "-c", "--author", "--date"):
+            skip = True
+            continue
+        if a.startswith(("--message=", "--file=", "--author=", "--date=")):
+            continue
+        cleaned.append(a)
+    rest = cleaned
     flags = [a for a in rest if a.startswith("-")]
     paths = [a for a in rest if not a.startswith("-")]
     touches = any(CONTENT_MARK.search(a) for a in paths)
@@ -83,27 +93,6 @@ def is_protected(path, cwd, raw=True):
         return True
     # Text match only for relative paths (cwd may have changed via `cd ... &&`).
     return raw and not os.path.isabs(os.path.expanduser(path)) and bool(RAW_MARKERS.search(path))
-
-
-def is_ready_dir(path, cwd):
-    full = os.path.realpath(os.path.join(cwd, os.path.expanduser(path)))
-    ready = os.path.join(BLOG, "drafts", "_ready")
-    if full == ready or full.startswith(ready + os.sep):
-        return True
-    return not os.path.isabs(path) and bool(re.search(r"(^|/)drafts/_ready(/|$)", path))
-
-
-def is_draft(path, cwd):
-    """A draft under drafts/ (not already in _ready / _failed)."""
-    full = os.path.realpath(os.path.join(cwd, os.path.expanduser(path)))
-    drafts = os.path.join(BLOG, "drafts") + os.sep
-    if full.startswith(drafts):
-        rest = full[len(drafts):]
-    elif not os.path.isabs(path) and re.search(r"(^|/)drafts/", path):
-        rest = re.split(r"(?:^|/)drafts/", path, maxsplit=1)[1]
-    else:
-        return False
-    return not rest.startswith(("_ready", "_failed")) and rest.endswith((".md", ".mdx"))
 
 
 def deny():
@@ -148,9 +137,6 @@ def bash_writes_protected(command, cwd):
         if cmd == "git" and args[:1] in (["mv"], ["rm"]):
             cmd, args = "git-" + args[0], args[1:]
 
-        if cmd == "mv" and len(args) >= 2 and is_ready_dir(args[-1], cwd) \
-                and all(is_draft(a, cwd) for a in args[:-1]):
-            continue  # publish: draft -> _ready
         if cmd in ("mv", "git-mv"):
             # Moving a file *out of* a protected place also changes it.
             if any(is_protected(a, cwd) for a in args):
@@ -162,7 +148,7 @@ def bash_writes_protected(command, cwd):
             if any(is_protected(a, cwd) for a in args):
                 return True
         elif cmd in ("sed", "perl", "gsed") and any(a.startswith("-i") or a == "-pi" for a in argv[1:]):
-            if any(is_protected(a, cwd) and not is_existing_post(a, cwd) for a in args):
+            if any(is_protected(a, cwd) and not is_post_file(a, cwd) for a in args):
                 return True
     return False
 
@@ -178,7 +164,7 @@ def main():
 
     if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         path = tool_input.get("file_path") or tool_input.get("notebook_path")
-        if is_protected(path, cwd, raw=False) and not is_existing_post(path, cwd):
+        if is_protected(path, cwd, raw=False) and not is_post_file(path, cwd):
             deny()
     elif tool == "Bash":
         if bash_writes_protected(tool_input.get("command", ""), cwd):

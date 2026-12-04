@@ -3,13 +3,15 @@
 //   node scripts/security-scan.mjs <file...>     scan whole files with every rule
 //   node scripts/security-scan.mjs --push <range> scan lines added in a git range
 //                                                 (secret rules only; used by pre-push)
+//   node scripts/security-scan.mjs --staged       scan staged posts under content/tech and
+//                                                 content/projects with every rule (pre-commit)
 //
 // Two levels:
 //   secret  - credentials and keys. Always blocks.
 //   privacy - private IPs, emails, phone numbers, local user paths. Blocks a post
 //             unless its frontmatter acknowledges the rule id, e.g.
 //               security_ok: [private-ip]
-//             (publish-ready.mjs strips security_ok before publishing)
+//             (scripts/publish.mjs strips security_ok before committing)
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -102,11 +104,28 @@ function scanPushRange(range) {
   return findings;
 }
 
+function scanStagedPosts() {
+  const staged = execFileSync("git", ["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"], { encoding: "utf8" })
+    .split("\0")
+    .filter((path) => /^content\/(tech|projects)\/.+\.mdx?$/.test(path));
+  const report = [];
+  for (const path of staged) {
+    const text = execFileSync("git", ["show", `:${path}`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    const okLine = /^security_ok:\s*\[([^\]]*)\]/m.exec(text);
+    const acknowledged = okLine ? okLine[1].split(",").map((id) => id.trim()).filter(Boolean) : [];
+    const found = scanText(text, { acknowledged: acknowledged.filter((id) => RULES.some((r) => r.id === id && r.level === "privacy")) });
+    if (found.length) report.push(formatFindings(found, path));
+  }
+  return report;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   let report = [];
   if (args[0] === "--push") {
     report = scanPushRange(args[1]);
+  } else if (args[0] === "--staged") {
+    report = scanStagedPosts();
   } else {
     for (const file of args) {
       const found = scanText(readFileSync(file, "utf8"));

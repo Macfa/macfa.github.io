@@ -1,0 +1,8 @@
+#!/bin/sh
+# Blocks a commit whose staged posts (content/tech, content/projects) fail the
+# security/privacy scan. Enabled per clone with: git config core.hooksPath .githooks
+root="$(git rev-parse --show-toplevel)"
+node "$root/scripts/security-scan.mjs" --staged >/dev/null || {
+  echo "커밋 중단: 위 보안 검사 항목을 고친 뒤 다시 커밋하세요." >&2
+  exit 1
+}
