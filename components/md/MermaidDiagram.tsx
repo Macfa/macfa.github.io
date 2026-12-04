@@ -4,6 +4,51 @@ import { useEffect, useId, useState } from "react";
 import { DiagramViewport } from "./DiagramViewport";
 import styles from "./MermaidDiagram.module.css";
 
+// 블로그 배경 위에서 노드·선·라벨이 분명히 구분되도록 대비를 높인 팔레트
+const sharedTheme = {
+  fontSize: "18px",
+  fontFamily: "ui-sans-serif, system-ui, -apple-system, sans-serif",
+};
+
+const lightTheme = {
+  ...sharedTheme,
+  background: "#fafafa",
+  primaryColor: "#dbeafe",
+  primaryBorderColor: "#1d4ed8",
+  primaryTextColor: "#0f172a",
+  secondaryColor: "#fef3c7",
+  secondaryBorderColor: "#b45309",
+  secondaryTextColor: "#0f172a",
+  tertiaryColor: "#f1f5f9",
+  tertiaryBorderColor: "#475569",
+  tertiaryTextColor: "#0f172a",
+  lineColor: "#334155",
+  textColor: "#0f172a",
+  edgeLabelBackground: "#ffffff",
+  clusterBkg: "#f8fafc",
+  clusterBorder: "#94a3b8",
+};
+
+const darkTheme = {
+  ...sharedTheme,
+  darkMode: true,
+  background: "#0a0a0a",
+  primaryColor: "#1e3a8a",
+  primaryBorderColor: "#93c5fd",
+  primaryTextColor: "#f8fafc",
+  secondaryColor: "#78350f",
+  secondaryBorderColor: "#fcd34d",
+  secondaryTextColor: "#f8fafc",
+  tertiaryColor: "#1e293b",
+  tertiaryBorderColor: "#94a3b8",
+  tertiaryTextColor: "#f8fafc",
+  lineColor: "#cbd5e1",
+  textColor: "#f8fafc",
+  edgeLabelBackground: "#1e293b",
+  clusterBkg: "#111827",
+  clusterBorder: "#475569",
+};
+
 export function MermaidDiagram({ chart }: { chart: string }) {
   const reactId = useId();
   const [svg, setSvg] = useState("");
@@ -19,7 +64,8 @@ export function MermaidDiagram({ chart }: { chart: string }) {
         mermaid.initialize({
           startOnLoad: false,
           securityLevel: "strict",
-          theme: media.matches ? "dark" : "default",
+          theme: "base",
+          themeVariables: media.matches ? darkTheme : lightTheme,
         });
 
         const diagramId = `mermaid-${reactId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
