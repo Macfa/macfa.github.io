@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """PreToolUse guard for the blog.
 
-Claude writes posts in drafts/ first; nothing goes into content/ directly.
-  - content/tech, content/projects : published posts. Writing, moving or deleting
-                                     there is denied.
-  - drafts/_ready                  : moving a draft here publishes it (launchd watcher).
-                                     Claude does this move when the author asks to
-                                     publish; it is the only allowed way in.
-                                     Writing new files there directly is denied.
-Reading, listing and copying *out of* those places is allowed.
+  - drafts/                        : new posts. Moving one into drafts/_ready publishes it
+                                     (launchd watcher -> content/).
+  - content/tech, content/projects : published posts. Editing an existing post in place is
+                                     allowed: the uncommitted change is the draft. Creating,
+                                     moving or deleting posts there is denied.
+                                     Committing a change there happens only through
+                                     scripts/publish-edit.mjs (when the author asks), so git
+                                     commands that would stage, commit or throw away those
+                                     changes are denied.
+  - drafts/_ready                  : writing new files there directly is denied.
 """
 import json
 import os
@@ -25,10 +27,51 @@ PROTECTED = [
 RAW_MARKERS = re.compile(r"(content/(tech|projects)|drafts/_ready)(/|\b|$)")
 
 REASON = (
-    "블로그 규칙: Claude는 글을 바로 게시할 수 없다. "
-    "새 글과 기존 글 수정은 macfa-blog/drafts/<tech/카테고리 또는 projects>/ 에 초안으로 작성하고 "
-    "frontmatter에 publish_to를 넣는다. 게시는 작성자가 요청하면 초안을 drafts/_ready/ 로 mv 해서 한다."
+    "블로그 규칙: 새 글은 macfa-blog/drafts/ 에 쓰고, 게시 요청 시 drafts/_ready/ 로 mv 한다. "
+    "게시된 글은 content/ 의 기존 파일을 Edit로 바로 고치고(새로 만들기·이동·삭제 금지), "
+    "게시 요청 시 `node scripts/publish-edit.mjs <content 경로>` 로만 커밋·push 한다. "
+    "content/ 변경을 git add/commit/restore/checkout/stash 하거나 git add -A, commit -a 처럼 "
+    "한꺼번에 올리는 명령은 금지 — 파일을 지정해서 커밋한다."
 )
+
+CONTENT_POSTS = [
+    os.path.join(BLOG, "content", "tech"),
+    os.path.join(BLOG, "content", "projects"),
+]
+
+
+def is_existing_post(path, cwd):
+    """An existing published post: editable in place."""
+    if not path:
+        return False
+    full = os.path.realpath(os.path.join(cwd, os.path.expanduser(path)))
+    return os.path.isfile(full) and any(full.startswith(p + os.sep) for p in CONTENT_POSTS)
+
+
+CONTENT_MARK = re.compile(r"(^|/)content(/|$)|^\.$|^:/")
+
+
+def git_risks_content(args):
+    """git subcommands that would stage, commit or discard uncommitted post edits."""
+    if not args:
+        return False
+    sub, rest = args[0], args[1:]
+    flags = [a for a in rest if a.startswith("-")]
+    paths = [a for a in rest if not a.startswith("-")]
+    touches = any(CONTENT_MARK.search(a) for a in paths)
+    if sub == "add":
+        return touches or any(f in ("-A", "--all", "-u", "--update") for f in flags) or "." in paths
+    if sub == "commit":
+        return touches or any(f in ("-a", "--all") or (f.startswith("-") and not f.startswith("--") and "a" in f[1:] and "m" in f[1:]) for f in flags)
+    if sub in ("restore", "checkout"):
+        return touches
+    if sub == "stash":
+        return True
+    if sub == "reset":
+        return "--hard" in flags
+    if sub == "clean":
+        return True
+    return False
 
 
 def is_protected(path, cwd, raw=True):
@@ -96,6 +139,12 @@ def bash_writes_protected(command, cwd):
         cmd = os.path.basename(argv[0])
         args = [a for a in argv[1:] if not a.startswith("-")]
 
+        if cmd == "git":
+            gargs = argv[1:]
+            while gargs and gargs[0] in ("-C", "-c"):
+                gargs = gargs[2:]
+            if git_risks_content(gargs):
+                return True
         if cmd == "git" and args[:1] in (["mv"], ["rm"]):
             cmd, args = "git-" + args[0], args[1:]
 
@@ -113,7 +162,7 @@ def bash_writes_protected(command, cwd):
             if any(is_protected(a, cwd) for a in args):
                 return True
         elif cmd in ("sed", "perl", "gsed") and any(a.startswith("-i") or a == "-pi" for a in argv[1:]):
-            if any(is_protected(a, cwd) for a in args):
+            if any(is_protected(a, cwd) and not is_existing_post(a, cwd) for a in args):
                 return True
     return False
 
@@ -129,7 +178,7 @@ def main():
 
     if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         path = tool_input.get("file_path") or tool_input.get("notebook_path")
-        if is_protected(path, cwd, raw=False):
+        if is_protected(path, cwd, raw=False) and not is_existing_post(path, cwd):
             deny()
     elif tool == "Bash":
         if bash_writes_protected(tool_input.get("command", ""), cwd):
