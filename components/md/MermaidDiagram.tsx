@@ -4,50 +4,30 @@ import { useEffect, useId, useState } from "react";
 import { DiagramViewport } from "./DiagramViewport";
 import styles from "./MermaidDiagram.module.css";
 
-// 블로그 배경 위에서 노드·선·라벨이 분명히 구분되도록 대비를 높인 팔레트
-const sharedTheme = {
+// 노드: 검은 배경 + 흰 테두리 + 흰 글자 (라이트/다크 공통)
+const nodeTheme = {
   fontSize: "18px",
   fontFamily: "ui-sans-serif, system-ui, -apple-system, sans-serif",
+  primaryColor: "#000000",
+  primaryBorderColor: "#ffffff",
+  primaryTextColor: "#ffffff",
+  secondaryColor: "#000000",
+  secondaryBorderColor: "#ffffff",
+  secondaryTextColor: "#ffffff",
+  tertiaryColor: "#000000",
+  tertiaryBorderColor: "#ffffff",
+  tertiaryTextColor: "#ffffff",
+  mainBkg: "#000000",
+  nodeBorder: "#ffffff",
+  nodeTextColor: "#ffffff",
+  clusterBkg: "#111111",
+  clusterBorder: "#ffffff",
+  titleColor: "#ffffff",
 };
 
-const lightTheme = {
-  ...sharedTheme,
-  background: "#fafafa",
-  primaryColor: "#dbeafe",
-  primaryBorderColor: "#1d4ed8",
-  primaryTextColor: "#0f172a",
-  secondaryColor: "#fef3c7",
-  secondaryBorderColor: "#b45309",
-  secondaryTextColor: "#0f172a",
-  tertiaryColor: "#f1f5f9",
-  tertiaryBorderColor: "#475569",
-  tertiaryTextColor: "#0f172a",
-  lineColor: "#334155",
-  textColor: "#0f172a",
-  edgeLabelBackground: "#ffffff",
-  clusterBkg: "#f8fafc",
-  clusterBorder: "#94a3b8",
-};
-
-const darkTheme = {
-  ...sharedTheme,
-  darkMode: true,
-  background: "#0a0a0a",
-  primaryColor: "#1e3a8a",
-  primaryBorderColor: "#93c5fd",
-  primaryTextColor: "#f8fafc",
-  secondaryColor: "#78350f",
-  secondaryBorderColor: "#fcd34d",
-  secondaryTextColor: "#f8fafc",
-  tertiaryColor: "#1e293b",
-  tertiaryBorderColor: "#94a3b8",
-  tertiaryTextColor: "#f8fafc",
-  lineColor: "#cbd5e1",
-  textColor: "#f8fafc",
-  edgeLabelBackground: "#1e293b",
-  clusterBkg: "#111827",
-  clusterBorder: "#475569",
-};
+// 화살표 색만 배경에 맞춰 대비를 준다
+const lightTheme = { ...nodeTheme, lineColor: "#111111", textColor: "#111111", edgeLabelBackground: "#000000" };
+const darkTheme = { ...nodeTheme, darkMode: true, lineColor: "#ffffff", textColor: "#ffffff", edgeLabelBackground: "#000000" };
 
 export function MermaidDiagram({ chart }: { chart: string }) {
   const reactId = useId();
