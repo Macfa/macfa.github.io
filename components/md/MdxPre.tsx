@@ -1,6 +1,5 @@
 import { isValidElement, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { CopyButton } from "./CopyButton";
-import { MermaidDiagram } from "./MermaidDiagram";
 
 type PrettyCodePreProps = ComponentPropsWithoutRef<"pre"> & {
   "data-language"?: string;
@@ -22,10 +21,6 @@ function codeBlockText(node: ReactNode): string {
 }
 
 export function MdxPre({ children, ...props }: PrettyCodePreProps) {
-  if (props["data-language"] === "mermaid") {
-    return <MermaidDiagram chart={codeBlockText(children).trim()} />;
-  }
-
   return (
     <div className="code-block">
       <CopyButton text={codeBlockText(children).replace(/\n$/, "")} />
