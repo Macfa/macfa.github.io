@@ -52,12 +52,8 @@ typedef struct NODE {
 필요하다면 식별번호를 둘 수 있다.
 `head`부터 `next`를 따라 순회하며, 마지막 노드의 `next`는 `NULL`이다.
 
-```mermaid
-flowchart LR
-    HEAD((head)) --> N1["Node 1<br/>data = 11"]
-    N1 -->|next| N2["Node 2<br/>data = 22"]
-    N2 -->|next| N3["Node 3<br/>data = 33"]
-    N3 -->|next| END[NULL]
+```text
+head -> [ data: 11 | next ] -> [ data: 22 | next ] -> [ data: 33 | next ] -> NULL
 ```
 
 ## 주의사항
